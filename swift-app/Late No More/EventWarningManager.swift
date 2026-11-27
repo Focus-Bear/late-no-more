@@ -124,14 +124,12 @@ class EventWarningManager {
         }
         
         
-        let startDateTime = combineCurrentDateWithTime(from: pickerStartTimeDateValue)
-        let endDateTime = combineCurrentDateWithTime(from: pickerEndTimeDateValue)
-        
         let fetchStart = Date()
+        let hours = AlertHours(on: fetchStart, startTime: pickerStartTimeDateValue, endTime: pickerEndTimeDateValue)
         let dismissals = SharedCalendarDismissals.read()
-        let events = calendarManager.fetchEvents(from: startDateTime, to: endDateTime, in: calendarsToCheck)
+        let events = calendarManager.fetchEvents(from: hours.start, to: hours.end, in: calendarsToCheck)
             .filter { event in
-                guard !event.isAllDay, event.startDate != nil,
+                guard !event.isAllDay, let start = event.startDate, hours.allowsAlerts(forMeetingStartingAt: start),
                       !KeywordList.isIgnored(eventTitle: event.title, keywords: self.ignoredKeywords) else { return false }
                 guard let identity = dismissalIdentity(event) else { return true }
                 return dismissals?.hides(identity) != true
@@ -190,22 +188,6 @@ class EventWarningManager {
         guard let changedLines = eventListLog.changed(lines) else { return }
         addLog(text: "events:- \(changedLines.count) in the alert hours (changed since the last check)")
         changedLines.forEach { addLog(text: $0) }
-    }
-    
-    private func combineCurrentDateWithTime(from time: Date) -> Date {
-        let calendar = Calendar.current
-        let dateComponents = calendar.dateComponents([.year, .month, .day], from: Date())
-        let timeComponents = calendar.dateComponents([.hour, .minute, .second], from: time)
-        
-        var combinedComponents = DateComponents()
-        combinedComponents.year = dateComponents.year
-        combinedComponents.month = dateComponents.month
-        combinedComponents.day = dateComponents.day
-        combinedComponents.hour = timeComponents.hour
-        combinedComponents.minute = timeComponents.minute
-        combinedComponents.second = timeComponents.second
-        
-        return calendar.date(from: combinedComponents) ?? Date()
     }
     
     private func showWarnWindow(for warningTime: MeetingWarning, event: EKEvent) {
@@ -599,5 +581,36 @@ enum AlertWindowPresentation {
 
     static func bringToFront(_ window: NSWindow) {
         window.orderFrontRegardless()
+    }
+}
+
+// MARK: - AlertHours
+
+/// The alert hours on one day. Only meetings that start inside them get popups or spoken alerts, as the
+/// settings window promises. The calendar fetch returns every event that overlaps the hours, so a block
+/// running from midnight to 6:45 am overlapped a 6:30 am start: each night at 00:00 it was fetched for the
+/// new day, its two-minute alert was caught up, and its verbal alerts played for five minutes.
+struct AlertHours {
+    let start: Date
+    let end: Date
+
+    /// The hours on `day`, from the settings' start and end times (only their time of day counts). An end
+    /// at or before the start leaves no hours at all.
+    init(on day: Date, startTime: Date, endTime: Date, calendar: Calendar = .current) {
+        start = Self.combine(day: day, timeOfDay: startTime, calendar: calendar)
+        end = Self.combine(day: day, timeOfDay: endTime, calendar: calendar)
+    }
+
+    func allowsAlerts(forMeetingStartingAt meetingStart: Date) -> Bool {
+        meetingStart >= start && meetingStart < end
+    }
+
+    private static func combine(day: Date, timeOfDay: Date, calendar: Calendar) -> Date {
+        var components = calendar.dateComponents([.year, .month, .day], from: day)
+        let time = calendar.dateComponents([.hour, .minute, .second], from: timeOfDay)
+        components.hour = time.hour
+        components.minute = time.minute
+        components.second = time.second
+        return calendar.date(from: components) ?? day
     }
 }

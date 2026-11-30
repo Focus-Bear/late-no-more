@@ -100,14 +100,14 @@ func showWarnWindow(title: String, calendarName: String, dismissalIdentity: Shar
     getWarnUserVcObject().calendarDismissalIdentity = dismissalIdentity
 }
 
-func showtCustomAlertWindow(title: String, time: Date, url: URL?, notes:String, eventId:String, dismissalIdentity: SharedCalendarDismissals.Identity? = nil){
+func showtCustomAlertWindow(title: String, time: Date, url: URL?, notes:String, eventId:String, dismissalIdentity: SharedCalendarDismissals.Identity? = nil, endTime: Date? = nil){
     addLog(text: "showtCustomAlertWindow")
     let alertWcObj = getCustomAlertWcObject()
     let customAlertVcObj = getCustomAlertVcObject()
     
     alertWcObj.contentViewController = customAlertVcObj
     AlertWindowPresentation.present(alertWcObj)
-    customAlertVcObj.resetData(title: title, time: time, url: url, notes:notes, eventId: eventId)
+    customAlertVcObj.resetData(title: title, time: time, url: url, notes:notes, eventId: eventId, endTime: endTime)
     customAlertVcObj.calendarDismissalIdentity = dismissalIdentity
     arrAlertWcObj.append(alertWcObj)
 }

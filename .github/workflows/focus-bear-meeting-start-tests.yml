@@ -1,0 +1,21 @@
+name: Focus Bear meeting start tests
+
+on:
+  pull_request:
+    paths:
+      - 'swift-app/**'
+      - 'scripts/test-focus-bear-meeting-start.sh'
+      - '.github/workflows/focus-bear-meeting-start-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'swift-app/**'
+
+jobs:
+  focus-bear-meeting-start:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Focus Bear meeting start
+        run: ./scripts/test-focus-bear-meeting-start.sh

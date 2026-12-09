@@ -97,7 +97,7 @@ func showWarnWindow(title: String, calendarName: String){
     getWarnUserVcObject().resetData(title: title, calendarName: calendarName)
 }
 
-func showtCustomAlertWindow(title: String, time: Date, url: URL?, notes:String, eventId:String){
+func showtCustomAlertWindow(title: String, time: Date, url: URL?, notes:String, eventId:String, endTime: Date? = nil){
     addLog(text: "showtCustomAlertWindow")
     let alertWcObj = getCustomAlertWcObject()
     let customAlertVcObj = getCustomAlertVcObject()
@@ -106,7 +106,7 @@ func showtCustomAlertWindow(title: String, time: Date, url: URL?, notes:String, 
     alertWcObj.window?.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(CGWindowLevelKey.modalPanelWindow)))
     alertWcObj.showWindow(nil)
     alertWcObj.window?.center()
-    customAlertVcObj.resetData(title: title, time: time, url: url, notes:notes, eventId: eventId)
+    customAlertVcObj.resetData(title: title, time: time, url: url, notes:notes, eventId: eventId, endTime: endTime)
     arrAlertWcObj.append(alertWcObj)
 }
 

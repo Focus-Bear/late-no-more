@@ -36,6 +36,12 @@ class customAlertVc: NSViewController {
     var timerVerbalAlerts:Timer?
     var parseInfo: MeetingLinkInfo?
     var eventId:String = ""
+    /// The meeting this alert is for, as Focus Bear identifies it when the user starts it.
+    private var meetingTitle = ""
+    private var meetingStart: Date?
+    private var meetingEnd: Date?
+    /// Focus Bear is told once per alert, whichever of Start meeting / Join Now / the link is pressed.
+    private var hasToldFocusBearUserIsGoing = false
     var remainingSeconds = 120
     var verbalAlertsStartTime: Date?
     private let maxVerbalAlertsDurationSeconds: TimeInterval = 300 // 5 minutes max for verbal alerts
@@ -60,8 +66,12 @@ class customAlertVc: NSViewController {
         lblTitle.font = NSFont.monospacedSystemFont(ofSize: 16, weight: .semibold)
     }
     
-    func resetData(title:String,time:Date, url:URL?, notes:String, eventId:String){
+    func resetData(title:String,time:Date, url:URL?, notes:String, eventId:String, endTime: Date? = nil){
         parseInfo = nil
+        meetingTitle = title
+        meetingStart = time
+        meetingEnd = endTime
+        hasToldFocusBearUserIsGoing = false
         lbCloseThisPopup.isHidden = true
         joinMeetingClicked = false
         boxMentallyPrepareSecond.isHidden = true
@@ -230,6 +240,7 @@ class customAlertVc: NSViewController {
         }
         joinMeetingClicked = true
         stopVerbalAlerts()
+        tellFocusBearUserIsGoing()
     }
     
     @IBAction func btnAttendClicked(_ sender: Any) {
@@ -237,6 +248,16 @@ class customAlertVc: NSViewController {
             btnLinkClicked(self)
         }
         lbCloseThisPopup.isHidden = false
+    }
+
+    /// The two-minute trigger only warns Focus Bear; a habit under way keeps running there until the user
+    /// says they are going (Focus Bear report 2026-11-30_13-47-35).
+    private func tellFocusBearUserIsGoing() {
+        guard !hasToldFocusBearUserIsGoing, let start = meetingStart, let end = meetingEnd,
+              let url = FocusBearMeetingStart.url(title: meetingTitle, start: start, end: end) else { return }
+        hasToldFocusBearUserIsGoing = true
+        addLog(text: "Telling FB the user is starting the meeting: \(url.absoluteString)")
+        FocusBearMeetingStart.send(url)
     }
     
 
@@ -313,4 +334,47 @@ func parseMeetingNotes(_ notes: String) -> MeetingLinkInfo {
         info.meetURL = String(notes[match])
     }
     return info
+}
+
+// MARK: - FocusBearMeetingStart
+
+/// The link that tells Focus Bear the user is going into a meeting: Start meeting, Join Now or the meeting
+/// link on the two-minute alert. Focus Bear's Day Plan Join sends the same announcement. Kept last in this
+/// file, and free of the view controller, so `scripts/test-focus-bear-meeting-start.sh` compiles it alone.
+enum FocusBearMeetingStart {
+    static let eventAboutToStartBase = "focusbear://event-about-to-start"
+    static let titleKey = "event_title"
+    static let startKey = "event_start_time"
+    static let endKey = "event_end_time"
+    static let announcedByKey = "announced_by"
+    /// Focus Bear's `MeetingJoinAnnouncement.lateNoMoreStartValue`; keep the two identical.
+    static let announcedByValue = "late-no-more-start"
+    /// Unreserved URL characters: everything else in the title is percent-encoded.
+    private static let unreservedCharacters = CharacterSet(charactersIn:
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    /// Focus Bear decodes the whole link once before splitting it on `&` and `=`, then decodes the title
+    /// again, so the title is encoded twice: one with an `&` or `=` in it ("Q&A") still arrives whole.
+    static func url(title: String, start: Date, end: Date) -> URL? {
+        let formatter = ISO8601DateFormatter()
+        let encodedTitle = encoded(encoded(title))
+        let query = "\(titleKey)=\(encodedTitle)&\(startKey)=\(formatter.string(from: start))"
+            + "&\(endKey)=\(formatter.string(from: end))&\(announcedByKey)=\(announcedByValue)"
+        return URL(string: "\(eventAboutToStartBase)?\(query)")
+    }
+
+    /// Opened without activating Focus Bear: the user is on their way into the meeting, not into Focus Bear.
+    static func send(_ url: URL) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        NSWorkspace.shared.open(url, configuration: configuration) { _, error in
+            if let error {
+                addLog(text: "Telling FB the user is starting the meeting failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private static func encoded(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: unreservedCharacters) ?? text
+    }
 }

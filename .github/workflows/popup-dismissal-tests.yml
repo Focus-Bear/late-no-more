@@ -1,0 +1,21 @@
+name: Popup dismissal tests
+
+on:
+  pull_request:
+    paths:
+      - 'swift-app/**'
+      - 'scripts/test-popup-dismissal.sh'
+      - '.github/workflows/popup-dismissal-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'swift-app/**'
+
+jobs:
+  popup-dismissal:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Popup dismissal
+        run: ./scripts/test-popup-dismissal.sh
